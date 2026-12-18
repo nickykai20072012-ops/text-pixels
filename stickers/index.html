@@ -494,6 +494,7 @@ async function send(text){
     const r=await fetch(URL_,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','X-Family-Password':pw},body:JSON.stringify({prompt:context(text)})});
     const d=await r.json().catch(()=>({}));
     if(r.status===401){$('pwbox').open=true;say("That family password didn't work. Please check it and try again.")}
+    else if(d.error==='locked')say('Too many wrong passwords. Please wait an hour, then try again.')
     else if(!r.ok)say(d.error==='busy'?"I'm a bit busy right now. Please wait a minute, then try again.":'Sorry, something went wrong. Please press Make it again.');
     else apply(parseJson(String(d.text||'')));
   }catch(e){say(e&&e.name==='AbortError'?'Stopped. Ask again whenever you like.':"Sorry, I couldn't reach the helper. Check your internet and try again.")}

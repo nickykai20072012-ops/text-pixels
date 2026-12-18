@@ -2,8 +2,17 @@
 // Settings (Worker > Settings > Variables and Secrets):
 //   ANTHROPIC_API_KEY  (Secret)  your key from console.anthropic.com
 //   FAMILY_PASSWORD    (Secret)  the password family members type once on their phone
+//                                 (or set FAMILY_PASSWORD_FALLBACK below instead)
 //   ALLOWED_ORIGINS    (Text)    your site address, e.g. https://yourname.github.io
 //   MODEL              (Text, optional)  defaults to claude-sonnet-5-5
+
+// Optional: put the family password here instead of in Cloudflare's settings.
+// Never commit a real password here if this file is in a public repo.
+const FAMILY_PASSWORD_FALLBACK = '';
+
+// Slows down password guessing: after 8 wrong tries, that connection is locked out for an hour.
+const fails = new Map();
+const LIMIT = 8, LOCK_MS = 60 * 60 * 1000;
 
 export default {
   async fetch(req, env) {
@@ -23,9 +32,16 @@ export default {
     if (req.method === 'OPTIONS') return new Response(null, { status: 204, headers: cors });
     if (req.method !== 'POST') return reply({ error: 'not_allowed' }, 405);
     if (!originOk) return reply({ error: 'origin' }, 403);
-    if (!env.FAMILY_PASSWORD || req.headers.get('X-Family-Password') !== env.FAMILY_PASSWORD) {
+    const ip = req.headers.get('CF-Connecting-IP') || 'unknown';
+    const f = fails.get(ip);
+    if (f && f.n >= LIMIT && Date.now() - f.t < LOCK_MS) return reply({ error: 'locked' }, 429);
+    const password = env.FAMILY_PASSWORD || FAMILY_PASSWORD_FALLBACK;
+    if (!password || req.headers.get('X-Family-Password') !== password) {
+      const n = f && Date.now() - f.t < LOCK_MS ? f.n + 1 : 1;
+      fails.set(ip, { n, t: Date.now() });
       return reply({ error: 'password' }, 401);
     }
+    fails.delete(ip);
 
     let body;
     try { body = await req.json(); } catch { return reply({ error: 'bad_request' }, 400); }
