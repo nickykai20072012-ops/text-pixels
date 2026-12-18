@@ -1,0 +1,542 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sticker maker</title>
+<meta name="description" content="A simple sticker maker for a Cricut cutting machine. You describe a sticker to a chat helper, and the design appears on a cutting mat where you can drag, resize, turn and recolour it and change its words. When it looks right, you save one SVG cut file with a layer for each vinyl colour. Large buttons and plain words make it easy for anyone to use.">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icon-192.png">
+<meta name="theme-color" content="#1d3557">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&display=swap" rel="stylesheet">
+<style>
+@font-face{font-family:'Lilita One';src:url(fonts/lilita-one.woff) format('woff')}
+@font-face{font-family:'Anton';src:url(fonts/anton.woff) format('woff')}
+@font-face{font-family:'Archivo Black';src:url(fonts/archivo-black.woff) format('woff')}
+@font-face{font-family:'Bangers';src:url(fonts/bangers.woff) format('woff')}
+@font-face{font-family:'Pacifico';src:url(fonts/pacifico.woff) format('woff')}
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0e1a2b);--panel:light-dark(#f1f5f9,#16263d);--ink:light-dark(#10202f,#eef3f8);--soft:light-dark(#4a5a6a,#b4c2d0);--line:light-dark(#cfd8e1,#2c4060);--navy:#1d3557;--mint:#dff3ea;--sun:#ffc93c;--red:#d62828}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.5 'Atkinson Hyperlegible',system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:'Lilita One',system-ui,sans-serif;font-weight:400;line-height:1.05;margin:0}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer;min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:6px 14px;font-weight:700}
+button:hover{border-color:var(--navy)}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+button:disabled{opacity:.5;cursor:default}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+header{background:var(--navy);color:#fff;padding:18px 20px 20px}
+header .in{max-width:1240px;margin:auto;display:flex;flex-wrap:wrap;gap:6px 20px;align-items:baseline}
+header h1{font-size:clamp(32px,6vw,48px);color:var(--sun)}
+header p{margin:0;font-size:17px;max-width:60ch;color:#e3ebf3}
+</style>
+<header><div class="in"><a href="../" style="color:#fff;font-weight:700;min-height:44px;display:inline-flex;align-items:center;width:100%">← All tools</a><h1>Sticker maker</h1><p>Tell the helper what sticker you want. It shows up on your Cricut mat. Drag it to move it, and tap it to change the words or colours.</p></div></header>
+
+<style>
+.app{max-width:1240px;margin:auto;padding:16px;display:grid;gap:18px;grid-template-columns:minmax(0,1fr)}
+@media(min-width:900px){.app{grid-template-columns:minmax(0,370px) minmax(0,1fr);align-items:start}.chat{position:sticky;top:12px;grid-column:1;grid-row:1}.work{grid-column:2;grid-row:1}}
+.work{display:grid;gap:12px}
+.matbar{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between}
+.matbar label{font-weight:700;display:flex;gap:8px;align-items:center}
+select{min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:4px 10px;font-size:17px}
+.boardwrap{background:#c9d6cf;border-radius:16px;padding:8px}
+#board{display:block;width:100%;max-height:78vh;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+.stk,.hdl{touch-action:none;cursor:grab}
+.note{font-size:14px;color:var(--soft);margin:0}
+.tools{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}
+.tools button{display:flex;gap:8px;align-items:center;justify-content:center}
+.tools .big{background:var(--sun);border-color:var(--sun);color:#10202f}
+.tools svg{width:22px;height:22px;flex:none}
+</style>
+<main class="app">
+<section class="work" aria-label="Design board">
+  <div class="matbar">
+    <h2 style="font-size:28px">Your mat</h2>
+    <label for="mat">Mat size
+      <select id="mat"><option value="m12">12 × 12 in mat</option><option value="m24">12 × 24 in mat</option><option value="letter">8.5 × 11 in sheet</option></select>
+    </label>
+  </div>
+  <div class="boardwrap">
+    <svg id="board" xmlns="http://www.w3.org/2000/svg" viewBox="-0.3 -0.3 12.6 12.6" role="application" aria-label="Cricut mat with your stickers">
+      <defs><pattern id="grid" width="1" height="1" patternUnits="userSpaceOnUse"><path d="M1 0H0V1" fill="none" stroke="#9fb8ad" stroke-width="0.02"/></pattern></defs>
+      <rect id="matbg" x="0" y="0" width="12" height="12" rx="0.15" fill="#eef6f1"/>
+      <rect id="matgrid" x="0" y="0" width="12" height="12" fill="url(#grid)"/>
+      <g id="items"></g><g id="sel"></g>
+    </svg>
+  </div>
+  <p class="note" id="boardnote">The first sticker is an example. Delete it any time.</p>
+  <div class="tools" id="tools">
+    <button data-a="undo"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/></svg>Undo</button>
+    <button data-a="bigger"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 5v14M5 12h14"/></svg>Bigger</button>
+    <button data-a="smaller"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 12h14"/></svg>Smaller</button>
+    <button data-a="left"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M3 4v6h6"/><path d="M4 10a8 8 0 1 1 2 7"/></svg>Turn left</button>
+    <button data-a="right"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M21 4v6h-6"/><path d="M20 10a8 8 0 1 0-2 7"/></svg>Turn right</button>
+    <button data-a="dup"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 4H6a2 2 0 0 0-2 2v10"/></svg>Copy</button>
+    <button data-a="del"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></svg>Delete</button>
+    <button data-a="words"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M5 6V4h14v2M12 4v16M9 20h6"/></svg>Add words</button>
+    <button data-a="upload"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"/></svg>Add my picture</button>
+    <button data-a="arrange"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Tidy the mat</button>
+    <button data-a="export" class="big"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"/></svg>Save for Cricut</button>
+  </div>
+  <input type="file" id="file" accept=".svg,image/svg+xml,image/png,image/jpeg" hidden>
+  <p class="note" id="status" role="status"></p>
+
+<style>
+.edit{background:var(--panel);border-radius:16px;padding:16px;display:grid;gap:14px}
+.edit h3{font-size:24px}
+.edit .row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.edit .row b{min-width:9ch;text-align:center}
+.edit input[type=text]{width:100%;min-height:52px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:6px 12px;font-size:20px}
+.word{display:grid;gap:8px;padding-top:10px;border-top:2px solid var(--line)}
+.word label{font-weight:700}
+.sw{display:flex;flex-wrap:wrap;gap:6px}
+.sw button{width:44px;height:44px;min-height:44px;padding:0;border-radius:50%;border:3px solid var(--line)}
+.sw button[aria-pressed=true]{border-color:var(--ink);box-shadow:0 0 0 3px var(--sun)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips button{display:flex;gap:8px;align-items:center}
+.chips i{width:26px;height:26px;border-radius:50%;border:2px solid var(--line);display:inline-block}
+.chips button[aria-pressed=true]{border-color:var(--navy);background:var(--mint);color:#10202f}
+</style>
+  <div class="edit" id="edit"></div>
+</section>
+
+<style>
+.chat{background:var(--panel);border-radius:16px;padding:16px;display:grid;gap:12px}
+.chat h2{font-size:28px}
+#msgs{display:flex;flex-direction:column;gap:10px;max-height:50vh;overflow-y:auto;padding:2px}
+.m{padding:10px 14px;border-radius:14px;max-width:92%;white-space:pre-wrap}
+.m.user{align-self:flex-end;background:var(--navy);color:#fff;border-bottom-right-radius:4px}
+.m.bot{align-self:flex-start;background:var(--bg);border:2px solid var(--line);border-bottom-left-radius:4px}
+.m.wait{color:var(--soft);font-style:italic}
+.ideas{display:flex;flex-wrap:wrap;gap:8px}
+.ideas button{font-weight:400;font-size:15px;min-height:44px;border-radius:999px}
+#ask{display:grid;gap:8px}
+#say{width:100%;min-height:84px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:10px 12px;font-size:18px;resize:vertical}
+#ask .row{display:flex;gap:8px}
+#send{flex:1;background:var(--navy);border-color:var(--navy);color:#fff;font-size:19px}
+#stop{display:none}
+#pwbox summary{cursor:pointer;font-weight:700;min-height:44px;display:flex;align-items:center}
+#pw{width:100%;min-height:48px;border-radius:12px;border:2px solid var(--line);background:var(--bg);padding:6px 12px;font-size:18px;margin-top:6px}
+</style>
+<section class="chat" aria-label="Sticker helper chat">
+  <h2>Sticker helper</h2>
+  <div id="msgs" aria-live="polite"></div>
+  <div class="ideas" id="ideas">
+    <button>A paw print that says GOOD DOG</button>
+    <button>A pine tree with mountains</button>
+    <button>A maple leaf with my name</button>
+    <button>Make it red</button>
+  </div>
+  <form id="ask">
+    <label for="say" class="note">Type what you want, then press Make it.</label>
+    <textarea id="say" placeholder="For example: a round sticker with a fishing boat and the words GONE FISHING"></textarea>
+    <details id="pwbox"><summary>Family password</summary>
+      <label for="pw" class="note">Ask whoever set up this site. You only type it once on this phone.</label>
+      <input type="password" id="pw" autocomplete="current-password">
+    </details>
+    <div class="row"><button id="send" type="submit">Make it</button><button id="stop" type="button">Stop</button></div>
+  </form>
+</section>
+</main>
+
+<script src="config.js"></script>
+<script src="opentype.min.js"></script>
+<script>
+{
+const PALETTE=[['Black','#111111'],['White','#ffffff'],['Red','#d62828'],['Orange','#f77f00'],['Yellow','#fcbf49'],['Green','#2a9d4b'],['Teal','#1b998b'],['Blue','#1e6fd9'],['Navy','#1d3557'],['Purple','#7b2cbf'],['Pink','#ff70a6'],['Brown','#7f5539'],['Gold','#c9a227'],['Silver','#a8adb3']];
+const FONTS=[['Lilita One','lilita-one'],['Anton','anton'],['Archivo Black','archivo-black'],['Bangers','bangers'],['Pacifico','pacifico']];
+const MATS={m12:[12,12,'12 × 12 in mat'],m24:[12,24,'12 × 24 in mat'],letter:[8.5,11,'8.5 × 11 in sheet']};
+const NS='http://www.w3.org/2000/svg';
+const KEYS=['d','cx','cy','r','rx','ry','x','y','width','height','points','x1','y1','x2','y2'];
+const TAGS=['path','circle','ellipse','rect','polygon','polyline','line'];
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid=()=>Math.random().toString(36).slice(2,8);
+const board=$('board'),items=$('items'),selG=$('sel');
+
+const EXAMPLE={id:'ex1',name:'Go outside badge',x:3,y:3,w:3.5,rot:0,example:true,shapes:[
+ {t:'circle',cx:100,cy:100,r:92,fill:'#1d3557'},{t:'circle',cx:100,cy:100,r:80,fill:'#ffffff'},
+ {t:'polygon',points:'26,120 78,62 104,92 130,50 174,120',fill:'#2a9d4b'},
+ {t:'circle',cx:66,cy:54,r:13,fill:'#fcbf49'}],
+ texts:[{text:'GO OUTSIDE',x:100,y:152,size:20,font:'Lilita One',fill:'#1d3557'}]};
+
+let S={mat:'m12',stickers:[structuredClone(EXAMPLE)],chat:[{r:'bot',text:"Hi! Tell me what sticker you'd like, and I'll draw it on your mat. Keep it simple and bold, since it gets cut from vinyl."}]};
+let sel=null,hist=[],busy=false,editColor=null,drag=null,ctl=null;
+
+/* ---------- saving ---------- */
+function save(){try{localStorage.setItem('stickerMaker.v1',JSON.stringify(S))}catch(e){}}
+function load(d){
+  let v=d&&d.S;
+  if(!v){try{v=JSON.parse(localStorage.getItem('stickerMaker.v1')||'null')}catch(e){}}
+  if(v&&Array.isArray(v.stickers)){S={mat:MATS[v.mat]?v.mat:'m12',stickers:v.stickers.map(fixSticker).filter(Boolean),chat:Array.isArray(v.chat)?v.chat.slice(-40):S.chat}}
+  if(d&&d.sel)sel=d.sel;
+}
+function snap(){return JSON.stringify({mat:S.mat,stickers:S.stickers})}
+function push(){hist.push(snap());if(hist.length>60)hist.shift()}
+function commit(fn){push();fn();render()}
+const cur=()=>S.stickers.find(s=>s.id===sel);
+function status(t){$('status').textContent=t}
+
+/* ---------- cleaning data from Claude / uploads ---------- */
+const num=(v,d)=>{v=parseFloat(v);return Number.isFinite(v)?v:d};
+const COLOR=/^#[0-9a-f]{3}([0-9a-f]{3})?$/i;
+const PATHRE=/^[MmLlHhVvCcSsQqTtAaZz0-9eE.,\s+-]+$/;
+const TFRE=/^matrix\([-\d.e,\s]+\)$/i;
+function color(c,d){c=String(c||'').trim();if(c==='none')return 'none';return COLOR.test(c)?c.toLowerCase():d}
+function fixShape(s){
+  if(!s||!TAGS.includes(s.t))return null;
+  const o={t:s.t};
+  for(const k of KEYS){if(s[k]==null)continue;
+    if(k==='d'||k==='points'){const v=String(s[k]);if(v.length>20000||!PATHRE.test(v))return null;o[k]=v}
+    else o[k]=num(s[k],0)}
+  if(s.t==='path'&&!o.d)return null;
+  o.fill=color(s.fill,'#111111');
+  if(s.stroke&&color(s.stroke,null)&&s.stroke!=='none'){o.stroke=color(s.stroke);o.sw=Math.max(0.5,num(s.sw,4))}
+  if(s.tf&&TFRE.test(s.tf))o.tf=s.tf;
+  if(s.fr==='evenodd')o.fr='evenodd';
+  return o;
+}
+function fixText(t){
+  if(!t||!String(t.text||'').trim())return null;
+  return{text:String(t.text).slice(0,60),x:num(t.x,100),y:num(t.y,110),size:Math.min(160,Math.max(6,num(t.size,30))),font:FONTS.some(f=>f[0]===t.font)?t.font:'Lilita One',fill:color(t.fill,'#111111')};
+}
+function fixSticker(s){
+  if(!s)return null;
+  const o={id:String(s.id||uid()).replace(/[^\w-]/g,'').slice(0,12)||uid(),name:String(s.name||'Sticker').slice(0,40),
+    x:num(s.x,3),y:num(s.y,3),w:Math.max(0.4,num(s.w,3)),rot:num(s.rot,0),
+    shapes:(Array.isArray(s.shapes)?s.shapes:[]).map(fixShape).filter(Boolean).slice(0,800),
+    texts:(Array.isArray(s.texts)?s.texts:[]).map(fixText).filter(Boolean).slice(0,8)};
+  if(s.example)o.example=true;
+  if(s.img&&/^data:image\/(png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(s.img.href||''))o.img={href:s.img.href,w:num(s.img.w,200),h:num(s.img.h,200)};
+  return o;
+}
+
+/* ---------- drawing ---------- */
+const tf=s=>`translate(${s.x} ${s.y}) rotate(${s.rot}) scale(${s.w/200}) translate(-100 -100)`;
+function el(tag,attrs){const e=document.createElementNS(NS,tag);for(const k in attrs)if(attrs[k]!=null)e.setAttribute(k,attrs[k]);return e}
+function shapeEl(sh){
+  const a={};for(const k of KEYS)if(sh[k]!=null)a[k]=sh[k];
+  a.fill=sh.fill;if(sh.stroke){a.stroke=sh.stroke;a['stroke-width']=sh.sw;a['stroke-linejoin']='round';a['stroke-linecap']='round'}
+  if(sh.tf)a.transform=sh.tf;if(sh.fr)a['fill-rule']=sh.fr;
+  return el(sh.t,a);
+}
+function textEl(t){const e=el('text',{x:t.x,y:t.y,'font-size':t.size,fill:t.fill,'text-anchor':'middle','font-family':`'${t.font}'`});e.textContent=t.text;return e}
+function drawSticker(s){
+  const g=el('g',{transform:tf(s),class:'stk','data-id':s.id});
+  g.append(el('rect',{x:0,y:0,width:200,height:200,fill:'transparent'}));
+  if(s.img)g.append(el('image',{href:s.img.href,x:(200-s.img.w)/2,y:(200-s.img.h)/2,width:s.img.w,height:s.img.h}));
+  for(const sh of s.shapes)g.append(shapeEl(sh));
+  for(const t of s.texts)g.append(textEl(t));
+  return g;
+}
+function drawSel(){
+  selG.replaceChildren();const s=cur();if(!s)return;
+  const W=MATS[S.mat][0],h=s.w/2,r=W*0.032,sw=W*0.005;
+  const g=el('g',{transform:`translate(${s.x} ${s.y}) rotate(${s.rot})`});
+  g.append(el('rect',{x:-h,y:-h,width:s.w,height:s.w,fill:'none',stroke:'#1d3557','stroke-width':sw,'stroke-dasharray':`${sw*4} ${sw*3}`}));
+  g.append(el('line',{x1:0,y1:-h,x2:0,y2:-h-r*2.4,stroke:'#1d3557','stroke-width':sw}));
+  g.append(el('circle',{cx:0,cy:-h-r*2.4,r,fill:'#ffc93c',stroke:'#1d3557','stroke-width':sw,class:'hdl','data-h':'rot'}));
+  g.append(el('rect',{x:h-r,y:h-r,width:r*2,height:r*2,rx:r*0.4,fill:'#ffc93c',stroke:'#1d3557','stroke-width':sw,class:'hdl','data-h':'size'}));
+  selG.append(g);
+}
+function drawBoard(){
+  const[W,H]=MATS[S.mat];
+  board.setAttribute('viewBox',`-0.3 -0.3 ${W+0.6} ${H+0.6}`);
+  for(const id of['matbg','matgrid']){$(id).setAttribute('width',W);$(id).setAttribute('height',H)}
+  items.replaceChildren(...S.stickers.map(drawSticker));
+  drawSel();
+}
+function render(){
+  if(sel&&!cur())sel=null;
+  $('mat').value=S.mat;
+  drawBoard();panel();save();
+  $('boardnote').textContent=S.stickers.some(s=>s.example)?'The first sticker is an example. Delete it any time.':S.stickers.length?`${S.stickers.length} sticker${S.stickers.length>1?'s':''} on the mat. Tap one to change it.`:'Your mat is empty. Ask the helper for a sticker, or press Add words.';
+  const off=!cur();for(const a of['bigger','smaller','left','right','dup','del'])document.querySelector(`[data-a=${a}]`).disabled=off;
+  document.querySelector('[data-a=undo]').disabled=!hist.length;
+}
+
+/* ---------- edit panel ---------- */
+const swatches=(attr,i,on)=>`<div class="sw">${PALETTE.map(([n,h])=>`<button type="button" ${attr}="${i}" data-c="${h}" style="background:${h}" aria-label="${n}" title="${n}" aria-pressed="${h===on}"></button>`).join('')}</div>`;
+function fills(s){return[...new Set(s.shapes.map(x=>x.fill).filter(f=>f&&f!=='none'))]}
+function panel(){
+  const s=cur(),box=$('edit');
+  if(!s){box.innerHTML=`<h3>Change a sticker</h3><p class="note" style="font-size:16px">Tap a sticker on the mat to pick it. Then you can change its words, colours and size here.</p>`;return}
+  const cols=fills(s);if(editColor&&!cols.includes(editColor))editColor=null;
+  box.innerHTML=`<h3>Changing: ${esc(s.name)}</h3>
+  <div class="row"><span>Size</span><button type="button" data-a="smaller" aria-label="Smaller">−</button><b>${s.w.toFixed(1)} in wide</b><button type="button" data-a="bigger" aria-label="Bigger">+</button></div>
+  ${s.texts.map((t,i)=>`<div class="word"><label for="tx${i}">Words${s.texts.length>1?' line '+(i+1):''}</label>
+   <input type="text" id="tx${i}" data-t="${i}" value="${esc(t.text)}" autocomplete="off">
+   <div class="row"><label for="tf${i}">Letters</label><select id="tf${i}" data-f="${i}">${FONTS.map(([f])=>`<option ${f===t.font?'selected':''} style="font-family:'${f}'">${f}</option>`).join('')}</select>
+   <button type="button" data-ts="${i}" data-d="-1">A−</button><button type="button" data-ts="${i}" data-d="1">A+</button></div>
+   ${swatches('data-tc',i,t.fill)}</div>`).join('')}
+  ${cols.length?`<div class="word"><span style="font-weight:700">Colours in the picture</span><p class="note">Tap a colour, then pick its new colour.</p>
+   <div class="chips">${cols.map(c=>`<button type="button" data-ec="${c}" aria-pressed="${c===editColor}"><i style="background:${c}"></i>${esc(name(c))}</button>`).join('')}</div>
+   ${editColor?swatches('data-rc',0,editColor):''}</div>`:''}
+  ${s.img?'<p class="note">This is a photo. Photos print, but the Cricut can\'t cut them from vinyl. An SVG logo works best.</p>':''}`;
+}
+function name(h){const p=PALETTE.find(x=>x[1]===h);return p?p[0]:h}
+
+$('edit').addEventListener('input',e=>{
+  const s=cur();if(!s)return;const i=e.target.dataset.t;
+  if(i!=null){s.texts[i].text=e.target.value.slice(0,60);drawBoard();save()}
+});
+$('edit').addEventListener('focusin',e=>{if(e.target.dataset.t!=null)push();render2()});
+function render2(){document.querySelector('[data-a=undo]').disabled=!hist.length}
+$('edit').addEventListener('change',e=>{const s=cur(),i=e.target.dataset.f;if(s&&i!=null)commit(()=>s.texts[i].font=e.target.value)});
+$('edit').addEventListener('click',e=>{
+  const b=e.target.closest('button');const s=cur();if(!b||!s)return;const d=b.dataset;
+  if(d.tc!=null)commit(()=>s.texts[d.tc].fill=d.c);
+  else if(d.ts!=null)commit(()=>{const t=s.texts[d.ts];t.size=Math.min(160,Math.max(6,t.size*(d.d>0?1.12:1/1.12)))});
+  else if(d.ec){editColor=editColor===d.ec?null:d.ec;panel()}
+  else if(d.rc!=null&&editColor){const from=editColor;commit(()=>{for(const x of s.shapes){if(x.fill===from)x.fill=d.c;if(x.stroke===from)x.stroke=d.c}editColor=d.c})}
+});
+
+/* ---------- toolbar ---------- */
+function act(a){
+  const s=cur(),[W,H]=MATS[S.mat];
+  if(a==='undo'){const v=hist.pop();if(v){const o=JSON.parse(v);S.mat=o.mat;S.stickers=o.stickers;render();status('Undone.')}return}
+  if(a==='upload'){$('file').click();return}
+  if(a==='export'){exportSvg();return}
+  if(a==='words'){const n={id:uid(),name:'Words',x:0,y:0,w:4,rot:0,shapes:[],texts:[{text:'YOUR WORDS',x:100,y:116,size:40,font:'Lilita One',fill:'#111111'}]};place(n);commit(()=>{S.stickers.push(n);sel=n.id});setTimeout(()=>{const f=$('tx0');if(f){f.focus();f.select()}},0);return}
+  if(a==='arrange'){commit(()=>{let x=0.25,y=0.25,row=0;for(const t of S.stickers){t.rot=0;if(x+t.w>W-0.2&&x>0.25){x=0.25;y+=row+0.25;row=0}t.x=x+t.w/2;t.y=y+t.w/2;x+=t.w+0.25;row=Math.max(row,t.w)}});
+    status(S.stickers.some(t=>t.y+t.w/2>H)?'Some stickers hang off the mat. Make them smaller or pick a bigger mat.':'Stickers lined up on the mat.');return}
+  if(!s)return;
+  if(a==='bigger')commit(()=>s.w=Math.min(W,s.w*1.15));
+  if(a==='smaller')commit(()=>s.w=Math.max(0.5,s.w/1.15));
+  if(a==='left')commit(()=>s.rot=(s.rot-15)%360);
+  if(a==='right')commit(()=>s.rot=(s.rot+15)%360);
+  if(a==='dup'){const n=structuredClone(s);n.id=uid();delete n.example;n.x+=0.5;n.y+=0.5;commit(()=>{S.stickers.push(n);sel=n.id})}
+  if(a==='del')commit(()=>{S.stickers=S.stickers.filter(t=>t!==s);sel=null;status('Sticker deleted. Press Undo to bring it back.')});
+}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(b&&!b.disabled)act(b.dataset.a)});
+document.addEventListener('keydown',e=>{
+  if(/INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName))return;
+  if((e.key==='Delete'||e.key==='Backspace')&&cur()){e.preventDefault();act('del')}
+  if((e.ctrlKey||e.metaKey)&&e.key==='z'){e.preventDefault();act('undo')}
+});
+$('mat').addEventListener('change',e=>commit(()=>S.mat=e.target.value));
+function place(n){
+  const[W,H]=MATS[S.mat];
+  for(let y=n.w/2+0.25;y<H;y+=1)for(let x=n.w/2+0.25;x<=W-n.w/2;x+=1){
+    if(!S.stickers.some(t=>Math.abs(t.x-x)<(t.w+n.w)/2+0.1&&Math.abs(t.y-y)<(t.w+n.w)/2+0.1)){n.x=x;n.y=y;return}}
+  n.x=W/2;n.y=Math.min(H/2,W/2);
+}
+
+/* ---------- dragging on the mat ---------- */
+function pt(e){const p=board.createSVGPoint();p.x=e.clientX;p.y=e.clientY;return p.matrixTransform(board.getScreenCTM().inverse())}
+board.addEventListener('pointerdown',e=>{
+  const t=e.target.closest('[data-id],[data-h]');
+  if(!t){if(sel){sel=null;editColor=null;render()}return}
+  const p=pt(e),before=snap();
+  if(t.dataset.h){const s=cur();drag={mode:t.dataset.h,s,before,w0:s.w,d0:Math.max(0.01,Math.hypot(p.x-s.x,p.y-s.y))}}
+  else{if(sel!==t.dataset.id){sel=t.dataset.id;editColor=null;render()}const s=cur();drag={mode:'move',s,before,dx:p.x-s.x,dy:p.y-s.y}}
+  try{board.setPointerCapture(e.pointerId)}catch(_){}
+  e.preventDefault();
+});
+board.addEventListener('pointermove',e=>{
+  if(!drag)return;const p=pt(e),s=drag.s,[W,H]=MATS[S.mat];
+  if(drag.mode==='move'){s.x=Math.min(W,Math.max(0,p.x-drag.dx));s.y=Math.min(H,Math.max(0,p.y-drag.dy))}
+  else if(drag.mode==='size'){s.w=Math.min(W,Math.max(0.5,drag.w0*Math.hypot(p.x-s.x,p.y-s.y)/drag.d0))}
+  else{let a=Math.atan2(p.y-s.y,p.x-s.x)*180/Math.PI+90;const r=Math.round(a/15)*15;if(Math.abs(a-r)<4)a=r;s.rot=Math.round(a)}
+  drawBoard();
+});
+function endDrag(){if(!drag)return;const b=drag.before;drag=null;if(b!==snap()){hist.push(b);if(hist.length>60)hist.shift()}render()}
+board.addEventListener('pointerup',endDrag);board.addEventListener('pointercancel',endDrag);
+
+/* ---------- uploads ---------- */
+const ctx2=document.createElement('canvas').getContext('2d');
+function toHex(c){
+  if(!c||c==='none'||c==='transparent')return 'none';
+  ctx2.fillStyle='#000';ctx2.fillStyle=c;const v=ctx2.fillStyle;
+  if(v.startsWith('#'))return v;const m=v.match(/[\d.]+/g);if(!m)return '#111111';
+  if(m[3]!=null&&+m[3]===0)return 'none';
+  return '#'+m.slice(0,3).map(n=>(+n|0).toString(16).padStart(2,'0')).join('');
+}
+$('file').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    if(/svg/.test(f.type)||/\.svg$/i.test(f.name))await addSvg(await f.text(),f.name);
+    else await addPhoto(f);
+  }catch(err){status("Sorry, I couldn't open that picture. Try an SVG, PNG or JPG file.")}
+});
+async function addSvg(src,fname){
+  const doc=new DOMParser().parseFromString(src,'image/svg+xml');
+  const root=doc.documentElement;if(root.nodeName!=='svg')throw 0;
+  const classes={};
+  for(const st of doc.querySelectorAll('style'))for(const m of st.textContent.matchAll(/\.([\w-]+)\s*\{([^}]*)\}/g)){const f=m[2].match(/fill\s*:\s*([^;]+)/);if(f)classes[m[1]]=f[1].trim()}
+  const host=document.createElement('div');host.style.cssText='position:fixed;left:-9999px;top:0;width:500px;height:500px;visibility:hidden';
+  const sh=host.attachShadow({mode:'closed'});const msvg=el('svg',{width:500,height:500});const top=el('g',{});msvg.append(top);sh.append(msvg);document.body.append(host);
+  const fillOf=n=>{const st=(n.getAttribute('style')||'').match(/fill\s*:\s*([^;]+)/);if(st)return st[1].trim();if(n.getAttribute('fill'))return n.getAttribute('fill');for(const c of(n.getAttribute('class')||'').split(/\s+/))if(classes[c])return classes[c];return null};
+  const TRE=/^[\w\s(),.\-+e]*$/i;
+  const list=[];
+  (function walk(n,parent,inh){
+    for(const c of n.children){
+      const tag=c.localName;if(tag==='defs'||tag==='clipPath'||tag==='mask'||tag==='style')continue;
+      const fill=fillOf(c)||inh;const t=c.getAttribute('transform');
+      if(tag==='g'||tag==='svg'||tag==='a'){const g=el('g',{transform:t&&TRE.test(t)?t:null});parent.append(g);walk(c,g,fill)}
+      else if(TAGS.includes(tag)){const a={transform:t&&TRE.test(t)?t:null};for(const k of KEYS){const v=c.getAttribute(k);if(v!=null&&(k!=='d'&&k!=='points'?/^[-\d.e]+$/i.test(v):PATHRE.test(v)))a[k]=v}
+        const e=el(tag,a);parent.append(e);list.push([e,tag,a,fill])}
+    }
+  })(root,top,'#000000');
+  if(!list.length){host.remove();throw 0}
+  const bb=top.getBBox(),k=184/Math.max(bb.width,bb.height,1),ox=100-(bb.x+bb.width/2)*k,oy=100-(bb.y+bb.height/2)*k;
+  const inv=top.getCTM().inverse();
+  const shapes=list.map(([e,tag,a,fill])=>{const m=inv.multiply(e.getCTM());const o={t:tag};for(const kk of KEYS)if(a[kk]!=null)o[kk]=a[kk];
+    o.fill=toHex(fill);o.tf=`matrix(${[m.a*k,m.b*k,m.c*k,m.d*k,m.e*k+ox,m.f*k+oy].map(v=>+v.toFixed(5)).join(',')})`;return fixShape(o)}).filter(s=>s&&s.fill!=='none');
+  host.remove();
+  if(!shapes.length)throw 0;
+  const n={id:uid(),name:(fname||'My picture').replace(/\.svg$/i,'').slice(0,30),w:3,rot:0,shapes,texts:[]};place(n);
+  commit(()=>{S.stickers.push(n);sel=n.id});status('Picture added. Each colour in it will cut as its own layer.');
+}
+async function addPhoto(f){
+  const img=await createImageBitmap(f);const k=Math.min(1,700/Math.max(img.width,img.height));
+  const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k);c.getContext('2d').drawImage(img,0,0,c.width,c.height);
+  const href=c.toDataURL(f.type==='image/png'?'image/png':'image/jpeg',0.85);const r=c.width/c.height;
+  const n={id:uid(),name:'My photo',w:3,rot:0,shapes:[],texts:[],img:{href,w:r>=1?200:200*r,h:r>=1?200/r:200}};place(n);
+  commit(()=>{S.stickers.push(n);sel=n.id});status("Photo added. Photos can't be cut from vinyl. An SVG logo works best for cutting.");
+}
+
+/* ---------- save for Cricut ---------- */
+const fontCache={};
+async function getFont(n){
+  const file=(FONTS.find(f=>f[0]===n)||FONTS[0])[1];
+  return fontCache[file]||(fontCache[file]=fetch('fonts/'+file+'.woff').then(r=>r.arrayBuffer()).then(b=>opentype.parse(b)));
+}
+async function buildSvg(){
+  const[W,H]=MATS[S.mat],runs=[],photos=[];
+  const add=(c,s)=>{const r=runs.at(-1);if(r&&r.c===c)r.l.push(s);else runs.push({c,l:[s]})};
+  for(const s of S.stickers){
+    const T=tf(s);
+    if(s.img)photos.push(`<image href="${esc(s.img.href)}" x="${(200-s.img.w)/2}" y="${(200-s.img.h)/2}" width="${s.img.w}" height="${s.img.h}" transform="${T}"/>`);
+    for(const sh of s.shapes){
+      const a=KEYS.filter(k=>sh[k]!=null).map(k=>`${k}="${esc(sh[k])}"`).join(' ');
+      const t=T+(sh.tf?' '+sh.tf:''),fr=sh.fr?' fill-rule="evenodd"':'';
+      if(sh.fill!=='none')add(sh.fill,`<${sh.t} ${a}${fr} transform="${esc(t)}"/>`);
+      if(sh.stroke)add(sh.stroke,`<${sh.t} ${a} fill="none" stroke="${sh.stroke}" stroke-width="${sh.sw}" stroke-linejoin="round" stroke-linecap="round" transform="${esc(t)}"/>`);
+    }
+    for(const t of s.texts){
+      try{const f=await getFont(t.font),x0=t.x-f.getAdvanceWidth(t.text,t.size)/2;
+        add(t.fill,`<path d="${f.getPath(t.text,x0,t.y,t.size).toPathData(3)}" transform="${T}"/>`)}
+      catch(e){add(t.fill,`<text x="${t.x}" y="${t.y}" font-size="${t.size}" font-family="${esc(t.font)}" text-anchor="middle" transform="${T}">${esc(t.text)}</text>`)}
+    }
+  }
+  let body='';const seen={};
+  for(const{c,l}of runs){const n=name(c).replace(/\W/g,'_');seen[n]=(seen[n]||0)+1;body+=`<g id="${esc(n+(seen[n]>1?'_'+seen[n]:''))}" fill="${c}">${l.join('')}</g>\n`}
+  if(photos.length)body+=`<g id="Photos_print_only">${photos.join('')}</g>\n`;
+  return{svg:`<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${W}in" height="${H}in" viewBox="0 0 ${W*72} ${H*72}">\n<g transform="scale(72)">\n${body}</g>\n</svg>\n`,count:new Set(runs.map(r=>r.c)).size,parts:runs.length};
+}
+async function exportSvg(){
+  if(!S.stickers.length){status('There is nothing on the mat to save yet.');return}
+  status('Getting your file ready…');
+  const{svg,count,parts}=await buildSvg();
+  try{const url=URL.createObjectURL(new Blob([svg],{type:'image/svg+xml'}));
+    const a=document.createElement('a');a.href=url;a.download='stickers-for-cricut.svg';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),60000);
+    status(`Saved! In Cricut Design Space, choose Upload, then pick this file. It uses ${count} vinyl colour${count===1?'':'s'}, split into ${parts} layer${parts===1?'':'s'} in stacking order (bottom first).`)}
+  catch(e){status('Sorry, the file could not be saved. Please try again.')}
+}
+
+/* ---------- chat helper ---------- */
+const RULES=`You are the design helper inside a simple sticker maker. Stickers are CUT FROM COLOURED VINYL on a Cricut machine, so designs must be bold, flat and simple. The person may be an older adult who is not technical.
+
+Reply with ONLY one JSON object, no other text:
+{"reply":"...","action":"add"|"update"|"none","target":"<sticker id, only for update>","sticker":{...},"recolor":{"#oldhex":"#newhex"}}
+
+"sticker" = {"name":"short name","shapes":[...],"texts":[...]}
+- Draw inside a 200 x 200 box, (0,0) is top-left. Keep everything between 8 and 192.
+- shapes are drawn in order; later ones sit on top. Each shape is one of:
+  {"t":"path","d":"M...Z","fill":"#hex"}
+  {"t":"circle","cx":100,"cy":100,"r":50,"fill":"#hex"}
+  {"t":"ellipse","cx":100,"cy":100,"rx":60,"ry":40,"fill":"#hex"}
+  {"t":"rect","x":20,"y":20,"width":160,"height":160,"rx":20,"fill":"#hex"}
+  {"t":"polygon","points":"x,y x,y x,y","fill":"#hex"}
+- Vinyl rules: solid fills only. No strokes, gradients, shadows or transparency. Use 1 to 4 colours, ONLY from: ${PALETTE.map(p=>p[0]+' '+p[1]).join(', ')}. No part smaller than 5 units; draw lines as filled shapes at least 6 units thick. Start with a solid backing shape (circle, badge, rounded rectangle, or the outline of the subject) so it cuts as one sticker. Draw recognisable, well-proportioned shapes with real paths (use curves where needed).
+- texts = [{"text":"WORDS","x":100,"y":<baseline y>,"size":<font size>,"font":"<one of ${FONTS.map(f=>f[0]).join(', ')}>","fill":"#hex"}]. Text is centred on x. Width is about size × 0.55 × letters (Anton 0.42, Pacifico 0.6): make it fit inside its backing shape with a margin. Short words; one entry per line. Only add words if they ask for words, a name or a saying. If they say "my name" and you don't know it, use NAME HERE.
+- "reply": one or two short, warm, plain sentences. Say what you made and suggest one easy change they could ask for. No jargon, no mention of JSON.
+- "add" makes a new sticker. "update" changes an existing one: set "target" to its id and give the complete new "sticker". To only swap colours, use "update" with "recolor" and no "sticker". To only change words, give "sticker" with "texts" and leave out "shapes" to keep the drawing.
+- When they say "it", "this" or "the sticker", they mean the selected sticker; if none is selected, the newest one.
+- "none": only if you must ask a quick question; put it in "reply".`;
+
+function context(msg){
+  const[W,H,label]=MATS[S.mat],s=cur();
+  const list=S.stickers.map(t=>({id:t.id,name:t.name,words:t.texts.map(x=>x.text),colours:fills(t)}));
+  let sj='';
+  if(s){const full=JSON.stringify({id:s.id,name:s.name,shapes:s.shapes,texts:s.texts});
+    sj=full.length<14000&&!s.img?`\nSelected sticker (full design): ${full}`:`\nSelected sticker: ${JSON.stringify({id:s.id,name:s.name,texts:s.texts,colours:fills(s)})} (its drawing is too big to show: do not send "shapes" for it; use "recolor" or "texts")`;}
+  const talk=S.chat.slice(-9,-1).map(m=>(m.r==='user'?'Person: ':'Helper: ')+m.text).join('\n');
+  return `${RULES}\n\nMat: ${label}. Stickers on the mat: ${JSON.stringify(list)}${sj}${s?'':'\nNo sticker is selected.'}\n\nConversation so far:\n${talk||'(none)'}\n\nPerson's new message: ${msg}`;
+}
+function renderChat(wait){
+  const box=$('msgs');box.replaceChildren(...S.chat.map(m=>{const d=document.createElement('div');d.className='m '+(m.r==='user'?'user':'bot');d.textContent=m.text;return d}));
+  if(wait){const d=document.createElement('div');d.className='m bot wait';d.textContent=wait;box.append(d)}
+  box.scrollTop=box.scrollHeight;
+}
+function say(t){S.chat.push({r:'bot',text:t});if(S.chat.length>40)S.chat=S.chat.slice(-40);renderChat();save()}
+function setBusy(b){busy=b;$('send').disabled=b;$('send').textContent=b?'Drawing…':'Make it';$('stop').style.display=b?'block':'none'}
+async function send(text){
+  text=text.trim();if(busy||!text)return;
+  S.chat.push({r:'user',text});renderChat('Drawing your sticker… this can take up to a minute.');save();setBusy(true);
+  const URL_=String(window.STICKER_HELPER_URL||'');
+  if(!/^https:\/\//.test(URL_)||URL_.includes('YOUR-')){setBusy(false);say("The helper isn't set up yet. The person who made this site needs to add the helper address to config.js. You can still use Add words and the buttons.");return}
+  const pw=$('pw').value.trim();
+  if(!pw){setBusy(false);S.chat.pop();renderChat();$('say').value=text;$('pwbox').open=true;$('pw').focus();say('Please type the family password first, then press Make it again.');return}
+  ctl=new AbortController();
+  try{
+    const r=await fetch(URL_,{method:'POST',signal:ctl.signal,headers:{'Content-Type':'application/json','X-Family-Password':pw},body:JSON.stringify({prompt:context(text)})});
+    const d=await r.json().catch(()=>({}));
+    if(r.status===401){$('pwbox').open=true;say("That family password didn't work. Please check it and try again.")}
+    else if(!r.ok)say(d.error==='busy'?"I'm a bit busy right now. Please wait a minute, then try again.":'Sorry, something went wrong. Please press Make it again.');
+    else apply(parseJson(String(d.text||'')));
+  }catch(e){say(e&&e.name==='AbortError'?'Stopped. Ask again whenever you like.':"Sorry, I couldn't reach the helper. Check your internet and try again.")}
+  setBusy(false);
+}
+function parseJson(t){
+  for(const c of[t,(t.match(/```(?:json)?\s*([\s\S]*?)```/)||[])[1],t.slice(t.indexOf('{'),t.lastIndexOf('}')+1)]){if(!c)continue;try{return JSON.parse(c)}catch(e){}}
+  return null;
+}
+function apply(v){
+  if(!v||typeof v!=='object'){say('Sorry, that didn\'t work. Please try again.');return}
+  const reply=String(v.reply||'Done!').slice(0,600);
+  const tid=String(v.target||sel||(S.stickers.at(-1)||{}).id||'');
+  if(v.action==='add'&&v.sticker){
+    const n=fixSticker({...v.sticker,id:uid(),w:3,rot:0});
+    if(!n.shapes.length&&!n.texts.length){say("Sorry, that drawing came out empty. Please try again.");return}
+    place(n);commit(()=>{S.stickers.push(n);sel=n.id});
+  }else if(v.action==='update'){
+    const s=S.stickers.find(t=>t.id===tid);
+    if(!s){say(reply);return}
+    commit(()=>{
+      if(v.sticker){if(Array.isArray(v.sticker.shapes)&&v.sticker.shapes.length){const sh=v.sticker.shapes.map(fixShape).filter(Boolean);if(sh.length)s.shapes=sh}
+        if(Array.isArray(v.sticker.texts))s.texts=v.sticker.texts.map(fixText).filter(Boolean);
+        if(v.sticker.name)s.name=String(v.sticker.name).slice(0,40)}
+      if(v.recolor&&typeof v.recolor==='object')for(const[a,b]of Object.entries(v.recolor)){const f=color(a,null),t=color(b,null);if(f&&t)for(const x of s.shapes.concat(s.texts)){if(x.fill===f)x.fill=t;if(x.stroke===f)x.stroke=t}}
+      delete s.example;sel=s.id;
+    });
+  }
+  say(reply);
+}
+$('ask').addEventListener('submit',e=>{e.preventDefault();const t=$('say').value;if(t.trim()&&!busy){$('say').value='';send(t)}});
+$('say').addEventListener('keydown',e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();$('ask').requestSubmit()}});
+$('stop').addEventListener('click',()=>ctl?.abort());
+$('ideas').addEventListener('click',e=>{const b=e.target.closest('button');if(b)send(b.textContent)});
+
+try{$('pw').value=localStorage.getItem('stickerMaker.pw')||''}catch(e){}
+if($('pw').value)$('pwbox').open=false;else $('pwbox').open=true;
+$('pw').addEventListener('change',()=>{try{localStorage.setItem('stickerMaker.pw',$('pw').value.trim())}catch(e){}});
+
+/* ---------- start ---------- */
+load({});render();renderChat();
+document.fonts?.ready.then(drawBoard);
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,946 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="description" content="Turn any video into coloured random characters, on the whole frame or just the person. Runs entirely in your browser.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%226%22 fill=%22%230d1014%22/%3E%3Ctext x=%2216%22 y=%2223%22 font-family=%22monospace%22 font-weight=%22800%22 font-size=%2220%22 text-anchor=%22middle%22 fill=%22%23f2c14e%22%3ET%3C/text%3E%3C/svg%3E">
+<title>Text Pixels</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;800&family=Archivo:wght@400;500;700&display=swap">
+<style>
+/* Layout: an editing-suite bay — the stage is the monitor, the right rail is the control strip; stacks on phones. Single dark look by choice. */
+:root {
+  --bg: #0d1014;
+  --panel: #151a20;
+  --line: #262e38;
+  --fg: #e7ebf0;
+  --muted: #8b96a3;
+  --accent: #f2c14e;
+  --rec: #ff5a4f;
+  --font-ui: "Archivo", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", Consolas, "Courier New", monospace;
+  color-scheme: dark;
+}
+html, body { background: var(--bg); color: var(--fg); }
+[hidden] { display: none !important; }
+body { font-family: var(--font-ui); font-size: 14px; padding-inline: 16px; padding-block: 16px 32px; }
+.wrap { max-width: 1320px; margin: 0 auto; display: grid; gap: 16px; }
+header { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; }
+h1 { font-family: var(--font-mono); font-weight: 800; font-size: 22px; letter-spacing: -0.02em; margin: 0; }
+h1 span { color: var(--accent); }
+header > p { margin: 0; color: var(--muted); }
+
+.bay { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 16px; align-items: start; }
+@media (max-width: 860px) { .bay { grid-template-columns: minmax(0, 1fr); } }
+
+.stage { display: grid; gap: 10px; min-width: 0; }
+.monitor { position: relative; background: #000; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; display: grid; place-items: center; aspect-ratio: 16 / 9; max-width: 100%; }
+.monitor.drag { outline: 2px dashed var(--accent); outline-offset: -6px; }
+#out { max-width: 100%; max-height: 100%; width: auto; height: auto; display: block; }
+.tag { position: absolute; top: 10px; left: 10px; font-family: var(--font-mono); font-size: 11px; letter-spacing: 0.08em; text-transform: uppercase; background: rgba(13,16,20,.8); color: var(--muted); padding: 4px 8px; border-radius: 3px; }
+.tag.rec { color: var(--rec); }
+.busy { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 12px; background: rgba(13,16,20,.55); color: var(--fg); font-family: var(--font-mono); font-size: 14px; font-weight: 600; letter-spacing: .08em; text-align: center; padding: 16px; }
+
+.tag.rec::before { content: "● "; }
+
+.transport { display: flex; gap: 10px; align-items: center; }
+.transport input[type=range] { flex: 1; min-width: 0; }
+.time { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--muted); font-size: 12px; white-space: nowrap; }
+
+.side { display: grid; gap: 8px; min-width: 0; }
+.free { margin: 0; font-family: var(--font-mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; color: var(--accent); text-align: center; }
+.rail { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 16px; display: grid; gap: 18px; }
+.group { display: grid; gap: 14px; }
+.group h2 { margin: 0; font-family: var(--font-mono); font-size: 11px; font-weight: 600; letter-spacing: 0.1em; text-transform: uppercase; color: var(--muted); }
+.ctl { display: grid; gap: 6px; }
+.ctl label { display: flex; justify-content: space-between; gap: 8px; font-weight: 500; }
+.ctl output { font-family: var(--font-mono); font-variant-numeric: tabular-nums; color: var(--accent); font-size: 12px; }
+.hint { color: var(--muted); font-size: 12px; margin: 0; }
+.brand { display: grid; gap: 2px; }
+.credit { color: var(--muted); font-size: 12px; margin: 0; }
+.credit a { color: var(--muted); text-decoration: none; display: inline-flex; align-items: center; gap: 5px; }
+.credit a:hover { color: var(--fg); }
+.ig { font: 700 9px/1 var(--font-mono); color: #fff; border: 1.5px solid #fff; border-radius: 4px; padding: 2px 3px; letter-spacing: .04em; }
+.credit strong { color: var(--fg); font-weight: 600; }
+.check { display: flex; gap: 8px; align-items: center; font-weight: 500; cursor: pointer; }
+.check input { accent-color: var(--accent); width: 16px; height: 16px; }
+
+input[type=range] { width: 100%; accent-color: var(--accent); }
+input[type=text], select { width: 100%; box-sizing: border-box; background: var(--bg); color: var(--fg); border: 1px solid var(--line); border-radius: 4px; padding: 8px 10px; font-family: var(--font-mono); font-size: 13px; }
+input:focus-visible, select:focus-visible, button:focus-visible, .file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+
+button, .file { font: 600 13px var(--font-ui); border-radius: 4px; padding: 9px 14px; cursor: pointer; border: 1px solid var(--line); background: var(--bg); color: var(--fg); text-align: center; }
+button:hover:not(:disabled), .file:hover { border-color: var(--muted); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+.primary { background: var(--accent); color: #1a1405; border-color: var(--accent); }
+.primary:hover:not(:disabled) { filter: brightness(1.08); border-color: var(--accent); }
+.file { position: relative; display: block; }
+.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.row { display: flex; gap: 8px; flex-wrap: wrap; }
+.row > * { flex: 1 1 auto; }
+.icon { width: 40px; flex: 0 0 auto; padding-inline: 0; font-family: var(--font-mono); }
+
+.bar { height: 4px; background: var(--line); border-radius: 2px; overflow: hidden; }
+.bar i { display: block; height: 100%; width: 0; background: var(--rec); }
+#status { min-height: 1.4em; }
+#status.err { color: var(--rec); }
+</style>
+<style>html,body{margin:0}</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="brand">
+      <a href="../" style="color:var(--muted);text-decoration:none;font-size:14px">← All tools</a>
+      <h1>TEXT<span>/</span>PIXELS</h1>
+      <p class="credit"><strong>Nickolas Heise</strong> - <a href="https://www.instagram.com/iclimbtrees2012/" target="_blank" rel="noopener"><span class="ig">IG</span>@iclimbtrees2012</a></p>
+    </div>
+    <p>Every block of your video becomes a random character in that block's colour.</p>
+  </header>
+
+  <div class="bay">
+    <section class="stage">
+      <div class="monitor" id="monitor">
+        <canvas id="out" width="1280" height="720"></canvas>
+        <span class="tag" id="tag">Demo pattern · drop a video</span>
+        <div class="busy" id="busy" hidden role="status" aria-live="polite">
+          <span id="busyText">Loading…</span>
+        </div>
+      </div>
+      <div class="transport">
+        <button class="icon" id="play" disabled aria-label="Play or pause">▶</button>
+        <input type="range" id="seek" min="0" max="1000" value="0" step="1" disabled aria-label="Position">
+        <span class="time" id="time">0:00 / 0:00</span>
+        <button class="icon" id="mute" disabled aria-label="Mute">🔊</button>
+      </div>
+    </section>
+
+    <div class="side">
+    <p class="free">Free to use, free to credit the creator :)</p>
+    <aside class="rail">
+      <div class="group">
+        <label class="file" for="file">Open video…<input type="file" id="file" accept="video/*"></label>
+        <p class="hint" id="fileName">Or drag a clip onto the monitor. Nothing is uploaded; it all runs in your browser.</p>
+      </div>
+
+      <div class="group">
+        <h2>Look</h2>
+        <div class="ctl">
+          <label for="cell">Character size <output id="cellOut">10 px</output></label>
+          <input type="range" id="cell" min="2" max="48" value="10">
+        </div>
+        <div class="ctl">
+          <label for="boost">Brightness boost <output id="boostOut">1.6×</output></label>
+          <input type="range" id="boost" min="1" max="3" step="0.05" value="1.6">
+        </div>
+        <div class="ctl">
+          <label for="shuffle">Shuffle speed <output id="shuffleOut">24 / s</output></label>
+          <input type="range" id="shuffle" min="0" max="60" value="24">
+        </div>
+        <div class="ctl">
+          <label for="bg">Original behind text <output id="bgOut">0%</output></label>
+          <input type="range" id="bg" min="0" max="60" value="0">
+        </div>
+        <div class="ctl">
+          <label for="chars">Characters</label>
+          <input type="text" id="chars" spellcheck="false" autocomplete="off">
+        </div>
+      </div>
+
+      <div class="group">
+        <h2>Where</h2>
+        <div class="ctl">
+          <label for="mode">Apply effect to</label>
+          <select id="mode">
+            <option value="0" selected>Whole frame</option>
+            <option value="1">Only the person</option>
+            <option value="2">Everything except the person</option>
+          </select>
+        </div>
+        <div class="ctl">
+          <label for="quality">Detection quality</label>
+          <select id="quality">
+            <option value="256">Fast</option>
+            <option value="384" selected>Balanced</option>
+            <option value="512">Best (slower on phones)</option>
+          </select>
+        </div>
+        <div class="ctl">
+          <label for="sens">Sensitivity <output id="sensOut">70%</output></label>
+          <input type="range" id="sens" min="10" max="95" value="70">
+        </div>
+        <div class="ctl">
+          <label for="reach">Grow mask <output id="reachOut">+3</output></label>
+          <input type="range" id="reach" min="-6" max="16" value="3">
+        </div>
+        <div class="ctl">
+          <label for="limb">Arm, hand &amp; foot assist <output id="limbOut">60%</output></label>
+          <input type="range" id="limb" min="0" max="100" value="60">
+        </div>
+        <div class="ctl">
+          <label for="hold">Hold between frames <output id="holdOut">0%</output></label>
+          <input type="range" id="hold" min="0" max="95" value="0">
+        </div>
+        <div class="ctl">
+          <label for="edge">Edge softness <output id="edgeOut">15%</output></label>
+          <input type="range" id="edge" min="0" max="45" value="15">
+        </div>
+        <label class="check" for="showMask"><input type="checkbox" id="showMask"> Show mask (red) while tuning</label>
+        <p class="hint" id="maskHint">Uses a full-body video matting model that runs on your device. Raise Sensitivity or Grow mask if arms, legs or hair drop out; raise Hold if the mask flickers.</p>
+      </div>
+
+      <div class="group">
+        <h2>Export</h2>
+        <div class="ctl">
+          <label for="fps">Frame rate</label>
+          <select id="fps">
+            <option value="24">24 fps</option>
+            <option value="30" selected>30 fps</option>
+            <option value="60">60 fps</option>
+          </select>
+        </div>
+        <div class="row">
+          <button class="primary" id="export" disabled>Export video</button>
+          <button id="frame">Save frame</button>
+        </div>
+        <div class="bar"><i id="prog"></i></div>
+        <p class="hint build" id="build">Build 22</p>
+        <p class="hint" id="status">Export records the clip in real time with its audio.</p>
+      </div>
+    </aside>
+    </div>
+  </div>
+</div>
+
+
+
+<video id="vid" playsinline loop hidden></video>
+
+<script>
+(() => {
+  const $ = id => document.getElementById(id);
+  const out = $("out"), vid = $("vid");
+  const IS_PHONE = window.matchMedia && matchMedia("(pointer: coarse)").matches;
+  const DEFAULT_CHARS = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789@#$%&*+=?!<>/\\";
+  $("chars").value = DEFAULT_CHARS;
+
+  const gl = out.getContext("webgl2", { preserveDrawingBuffer: true, antialias: false });
+  if (!gl) { $("status").textContent = "This browser doesn't support WebGL2, which the effect needs."; $("status").className = "hint err"; return; }
+
+  // ---------- shader ----------
+  const VS = `#version 300 es
+  in vec2 p; void main(){ gl_Position = vec4(p, 0., 1.); }`;
+  const FS = `#version 300 es
+  precision highp float;
+  uniform sampler2D uSrc, uAtlas, uMask;
+  uniform vec2 uRes; uniform float uCell, uBoost, uBg, uSeed, uCount, uMode, uEdge, uReach, uDebug;
+  out vec4 o;
+  float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  void main(){
+    vec2 px = vec2(gl_FragCoord.x, uRes.y - gl_FragCoord.y);
+    vec2 grid = floor(uRes / uCell);
+    vec2 off = floor((uRes - grid * uCell) * 0.5);
+    vec2 q = px - off;
+    vec2 cell = floor(q / uCell);
+    vec3 orig = texture(uSrc, px / uRes).rgb;
+    vec3 col = orig * uBg;
+    if (cell.x >= 0. && cell.y >= 0. && cell.x < grid.x && cell.y < grid.y) {
+      vec2 base = cell * uCell + off;
+      vec3 c = vec3(0.);
+      for (int i = 0; i < 2; i++) for (int j = 0; j < 2; j++)
+        c += texture(uSrc, (base + uCell * (vec2(i, j) + .5) * .5) / uRes).rgb;
+      c *= .25;
+      vec2 local = (q - cell * uCell) / uCell;
+      float idx = floor(hash(cell + vec2(uSeed * 17.13, uSeed * 3.71)) * uCount);
+      float m = texture(uAtlas, vec2((idx + local.x) / uCount, local.y)).r;
+      col = max(col, c * m * uBoost);
+    }
+    col = min(col, vec3(1.));
+    float mk = 1.;
+    if (uMode > .5) {
+      float conf = texture(uMask, px / uRes).r;
+      float t = uReach;
+      mk = smoothstep(t - uEdge, t + uEdge + .001, conf);
+      if (uMode > 1.5) mk = 1. - mk;
+    }
+    vec3 res = mix(orig, col, mk);
+    if (uDebug > .5 && uMode > .5) res = mix(res, vec3(1., .15, .1), (uMode > 1.5 ? 1. - mk : mk) * .45);
+    o = vec4(res, 1.);
+  }`;
+  function sh(type, src) {
+    const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+    if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s));
+    return s;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, sh(gl.VERTEX_SHADER, VS));
+  gl.attachShader(prog, sh(gl.FRAGMENT_SHADER, FS));
+  gl.linkProgram(prog); gl.useProgram(prog);
+  const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, 1,1]), gl.STATIC_DRAW);
+  const loc = gl.getAttribLocation(prog, "p");
+  gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, 2, gl.FLOAT, false, 0, 0);
+  const U = n => gl.getUniformLocation(prog, n);
+  const u = { src: U("uSrc"), atlas: U("uAtlas"), mask: U("uMask"), res: U("uRes"), cell: U("uCell"), boost: U("uBoost"), bg: U("uBg"), seed: U("uSeed"), count: U("uCount"), mode: U("uMode"), edge: U("uEdge"), reach: U("uReach"), debug: U("uDebug") };
+
+  function makeTex(unit) {
+    const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  const srcTex = makeTex(0), atlasTex = makeTex(1), maskTex = makeTex(2);
+  gl.uniform1i(u.src, 0); gl.uniform1i(u.atlas, 1); gl.uniform1i(u.mask, 2);
+  gl.activeTexture(gl.TEXTURE2);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array([0, 0, 0, 0]));
+
+  // ---------- person detection (Robust Video Matting, full body, run through TF.js on the GPU) ----------
+  const TF_URL = "vendor/tf.min.js";
+  let model = null, segReady = false, segBusy = false, segLoading = null, segFailed = false;
+  let rec = null, prevMask = null, maskBytes = new Uint8Array(4);
+  let pose = null, kps = null, poseTick = 0;
+  const segIn = document.createElement("canvas"), segInCtx = segIn.getContext("2d", { willReadFrequently: true });
+  const limbCanvas = document.createElement("canvas"), limbCtx = limbCanvas.getContext("2d", { willReadFrequently: true });
+  function loadScript(src, ms = 45000) {
+    return new Promise((res, rej) => {
+      const s = document.createElement("script");
+      const timer = setTimeout(() => rej(new Error("timed out loading " + src.split("/").pop())), ms);
+      s.src = src; s.crossOrigin = "anonymous";
+      s.onload = () => { clearTimeout(timer); res(); };
+      s.onerror = () => { clearTimeout(timer); rej(new Error("couldn't load " + src.split("/").pop())); };
+      document.head.appendChild(s);
+    });
+  }
+  let tfLoading = null;
+  function loadTf() {
+    if (window.tf) return Promise.resolve();
+    if (!tfLoading) tfLoading = loadScript(TF_URL).catch(e => { tfLoading = null; throw e; });
+    return tfLoading;
+  }
+  // Give any step a deadline so a stalled network or GPU can never leave the page waiting forever.
+  const withTimeout = (p, ms, what) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(what + " timed out")), ms))]);
+  async function fetchBytes(url, label) {
+    const r = await withTimeout(fetch(url), 30000, "connecting to " + url);
+    if (!r.ok) throw new Error("couldn't download " + url + " (" + r.status + ")");
+    // content-length can be the compressed size (GitHub Pages gzips), so it's only a progress hint:
+    // collect the chunks as they come and join them at the end.
+    const hint = +r.headers.get("content-length") || 0;
+    if (!r.body) return new Uint8Array(await r.arrayBuffer());
+    const rd = r.body.getReader(), parts = [];
+    let got = 0;
+    for (;;) {
+      const { done, value } = await withTimeout(rd.read(), 30000, "downloading " + url);
+      if (done) break;
+      parts.push(value); got += value.length;
+      $("maskHint").textContent = "Downloading the " + label + "…";
+    }
+    const buf = new Uint8Array(got);
+    let off = 0;
+    for (const p of parts) { buf.set(p, off); off += p.length; }
+    return buf;
+  }
+  // Models are either embedded in the page (artifact build) or served next to it (site build).
+  async function loadGraph(id, label) {
+    const jEl = document.getElementById(id + "-model"), wEl = document.getElementById(id + "-weights");
+    let j, bin;
+    if (jEl && wEl) {
+      j = JSON.parse(jEl.textContent);
+      const b64 = wEl.textContent.trim(), raw = atob(b64);
+      bin = new Uint8Array(raw.length);
+      for (let i = 0; i < raw.length; i++) bin[i] = raw.charCodeAt(i);
+    } else {
+      j = await withTimeout(fetch("models/" + id + ".json").then(r => { if (!r.ok) throw new Error("couldn't download models/" + id + ".json (" + r.status + ")"); return r.json(); }), 30000, "loading models/" + id + ".json");
+      bin = await fetchBytes("models/" + id + ".bin", label);
+    }
+    return tf.loadGraphModel(tf.io.fromMemory({ modelTopology: j.modelTopology, weightSpecs: j.weightsManifest[0].weights, weightData: bin.buffer }));
+  }
+  // Model input size for the current source and quality (multiples of 16).
+  function segDims(source) {
+    const q = +$("quality").value;
+    const sw = source.videoWidth || source.width, sh = source.videoHeight || source.height;
+    const k = q / Math.max(sw, sh);
+    return { q, w: Math.max(32, Math.round(sw * k / 16) * 16), h: Math.max(32, Math.round(sh * k / 16) * 16) };
+  }
+  function resetSeg() {
+    if (rec) rec.forEach(t => t.dispose());
+    if (prevMask) prevMask.dispose();
+    rec = null; prevMask = null; kps = null;
+  }
+  function loadSeg() {
+    if (segLoading) return segLoading;
+    const hint = $("maskHint");
+    hint.style.color = ""; hint.textContent = "Loading the person detector…";
+    let stage = "loading TensorFlow.js";
+    segLoading = (async () => {
+      $("maskHint").textContent = "Loading the person detector…";
+      await loadTf();
+      stage = "starting the GPU backend";
+      try { await tf.setBackend("webgl"); } catch (e) { await tf.setBackend("cpu"); }
+      // Phones: half-precision textures (less memory and bandwidth) and a cap on cached GPU textures.
+      if (IS_PHONE) {
+        try { tf.env().set("WEBGL_FORCE_F16_TEXTURES", true); } catch (e) {}
+        try { tf.env().set("WEBGL_DELETE_TEXTURE_THRESHOLD", 192 * 1024 * 1024); } catch (e) {}
+      }
+      await tf.ready();
+      stage = "loading the body model";
+      model = await loadGraph("seg", "body model");
+      stage = "loading the pose model";
+      pose = await loadGraph("pose", "pose model");
+      stage = "warming up";
+      hint.textContent = "Preparing the person detector…";
+      await withTimeout(warmUp(), 90000, "preparing the detector");
+      segReady = true;
+      hint.textContent = "Person detector ready. Raise Sensitivity or Grow mask if limbs drop out; raise Hold if it flickers.";
+    })().catch(e => {
+      segFailed = true;
+      hint.textContent = "The person detector couldn't start while " + stage + " (" + (e && e.message ? e.message : e) + "), so the effect covers the whole frame.";
+      hint.style.color = "var(--rec)";
+    });
+    return segLoading;
+  }
+  // Internal scale for the body model. 0.5 measured ~2x faster than 0.75 with near-identical masks.
+  const RVM_RATIO = 0.5;
+  // Compile GPU programs for the exact input size that will be used, so the first real frame isn't slow.
+  let warmKey = "";
+  async function warmUp() {
+    const src = hasVideo && vid.videoWidth ? vid : demo;
+    const { q, w, h } = segDims(src), key = w + "x" + h;
+    if (key === warmKey) return;
+    warmKey = key;
+    tf.tidy(() => pose.execute(tf.zeros([1, 192, 192, 3], "int32")));
+    const warm = await runModel(tf.zeros([1, h, w, 3]), RVM_RATIO);
+    warm.forEach(t => t.dispose());
+  }
+  // inputs: src [1,h,w,3] 0..1 → [pha, r1o, r2o, r3o, r4o]
+  function runModel(src, ratio) {
+    const r = rec || [0, 0, 0, 0].map(() => tf.scalar(0));
+    const dr = tf.scalar(ratio);
+    return model.executeAsync({ src, r1i: r[0], r2i: r[1], r3i: r[2], r4i: r[3], downsample_ratio: dr },
+      ["Identity_1", "Identity_2", "Identity_3", "Identity_4", "Identity_5"])
+      .finally(() => { dr.dispose(); src.dispose(); if (!rec) r.forEach(t => t.dispose()); });
+  }
+  // MoveNet keypoints (COCO order): 5/6 shoulders, 7/8 elbows, 9/10 wrists, 11/12 hips, 13/14 knees, 15/16 ankles.
+  async function detectPose(frame) {
+    const [H, W] = frame.shape;
+    const k = 192 / Math.max(H, W), rh = Math.round(H * k), rw = Math.round(W * k);
+    const top = Math.floor((192 - rh) / 2), left = Math.floor((192 - rw) / 2);
+    const out = tf.tidy(() => {
+      const r = tf.image.resizeBilinear(frame, [rh, rw]);
+      return pose.execute(tf.pad(r, [[top, 192 - rh - top], [left, 192 - rw - left], [0, 0]]).toInt().expandDims(0));
+    });
+    const d = await out.data(); out.dispose();
+    const fresh = [];
+    for (let i = 0; i < 17; i++) fresh.push({ y: (d[i * 3] * 192 - top) / rh, x: (d[i * 3 + 1] * 192 - left) / rw, s: d[i * 3 + 2] });
+    // smooth: blend toward confident new points, let missed points fade out over a few frames
+    if (!kps) kps = fresh.map(p => ({ ...p }));
+    else kps = kps.map((o, i) => {
+      const n = fresh[i];
+      if (n.s >= 0.25) return { x: o.x + (n.x - o.x) * 0.65, y: o.y + (n.y - o.y) * 0.65, s: Math.max(n.s, o.s * 0.6) };
+      return { x: o.x, y: o.y, s: o.s * 0.6 };
+    });
+  }
+  function drawLimbs(w, h, assist) {
+    if (limbCanvas.width !== w || limbCanvas.height !== h) { limbCanvas.width = w; limbCanvas.height = h; }
+    const c = limbCtx;
+    c.fillStyle = "#000"; c.fillRect(0, 0, w, h);
+    if (!kps || assist <= 0) return false;
+    const P = i => kps[i].s > 0.3 ? { x: kps[i].x * w, y: kps[i].y * h } : null;
+    const dist = (a, b) => Math.hypot(a.x - b.x, a.y - b.y);
+    // body scale from torso length, falling back to shoulder width
+    const t = [[5, 11], [6, 12]].map(([a, b]) => P(a) && P(b) ? dist(P(a), P(b)) : 0).filter(Boolean);
+    let T = t.length ? t.reduce((a, b) => a + b) / t.length : (P(5) && P(6) ? dist(P(5), P(6)) * 1.4 : 0);
+    if (!T) return false;
+    const f = 0.5 + assist;
+    const armW = 0.15 * T * f, legW = 0.21 * T * f;
+    c.strokeStyle = c.fillStyle = "#fff"; c.lineCap = "round"; c.lineJoin = "round";
+    const seg = (a, b, wd) => { if (!a || !b) return; c.lineWidth = wd; c.beginPath(); c.moveTo(a.x, a.y); c.lineTo(b.x, b.y); c.stroke(); };
+    let drew = false;
+    for (const [sh, el, wr] of [[5, 7, 9], [6, 8, 10]]) {
+      const S = P(sh), E = P(el), Wr = P(wr);
+      seg(S, E, armW); seg(E, Wr, armW * 0.9);
+      if (E && Wr) { // hand: continue past the wrist along the forearm
+        const hand = { x: Wr.x + (Wr.x - E.x) * 0.4, y: Wr.y + (Wr.y - E.y) * 0.4 };
+        seg(Wr, hand, armW * 1.1); drew = true;
+      }
+    }
+    for (const [hp, kn, an] of [[11, 13, 15], [12, 14, 16]]) {
+      const Hp = P(hp), K = P(kn), A = P(an);
+      seg(Hp, K, legW); seg(K, A, legW * 0.85);
+      if (K && A) { // foot: a bit past the ankle plus a round pad
+        const foot = { x: A.x + (A.x - K.x) * 0.12, y: A.y + (A.y - K.y) * 0.12 };
+        seg(A, foot, legW * 0.9);
+        c.beginPath(); c.arc(foot.x, foot.y, legW * 0.75, 0, Math.PI * 2); c.fill(); drew = true;
+      }
+    }
+    return drew || !!(P(7) || P(13));
+  }
+
+  async function segment(source) {
+    let outs, mask;
+    try {
+      const { q, w, h } = segDims(source);
+      if (segIn.width !== w || segIn.height !== h) { segIn.width = w; segIn.height = h; }
+      segInCtx.drawImage(source, 0, 0, w, h);
+      const frame = tf.browser.fromPixels(segIn);
+      const src = tf.tidy(() => frame.toFloat().div(255).expandDims(0));
+      // Pose runs every other frame; keypoints are smoothed, so limbs stay put in between.
+      poseTick++;
+      try { if (pose && vals.limb > 0 && (poseTick % 2 === 0 || !kps)) await detectPose(frame); } finally { frame.dispose(); }
+      outs = await runModel(src, RVM_RATIO);
+      const limbs = drawLimbs(w, h, vals.limb);
+      const [pha, ...state] = outs;
+      if (rec) rec.forEach(t => t.dispose());
+      rec = state; outs = [pha];
+
+      const grow = vals.reach, hold = vals.hold;
+      mask = tf.tidy(() => {
+        let m = pha;
+        // Hold: keep last frame's mask, but only right around where the person is now (no ghosts left behind).
+        if (hold > 0 && prevMask && prevMask.shape[1] === m.shape[1] && prevMask.shape[2] === m.shape[2]) {
+          const near = tf.maxPool(m, 7, 1, "same");
+          m = tf.maximum(m, prevMask.mul(near).mul(hold));
+        }
+        if (limbs) m = tf.maximum(m, tf.browser.fromPixels(limbCanvas, 1).toFloat().div(255).expandDims(0));
+        if (grow > 0) m = tf.maxPool(m, 2 * grow + 1, 1, "same");
+        else if (grow < 0) m = tf.neg(tf.maxPool(tf.neg(m), -2 * grow + 1, 1, "same"));
+        return m;
+      });
+      const d = await mask.data();
+      if (prevMask) { prevMask.dispose(); prevMask = null; }
+      if (hold > 0) prevMask = tf.keep(pha.clone());
+
+      if (maskBytes.length !== w * h) maskBytes = new Uint8Array(w * h);
+      for (let i = 0; i < d.length; i++) maskBytes[i] = d[i] * 255;
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, maskTex);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, w, h, 0, gl.RED, gl.UNSIGNED_BYTE, maskBytes);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    } catch (e) {
+      console.warn("segment failed:", e && e.message);
+      resetSeg();
+    } finally {
+      if (outs) outs.forEach(t => t.dispose());
+      if (mask) mask.dispose();
+    }
+  }
+
+  out.addEventListener("webglcontextlost", e => {
+    e.preventDefault();
+    status("Your device ran out of graphics memory. Reload the page, then try Fast detection quality or a lower-resolution clip.", true);
+  });
+
+  // ---------- glyph atlas ----------
+  let glyphCount = 1;
+  function buildAtlas() {
+    const chars = [...$("chars").value.replace(/\s/g, "")];
+    const list = chars.length ? chars : [...DEFAULT_CHARS];
+    const G = 64, c = document.createElement("canvas");
+    c.width = G * list.length; c.height = G;
+    const x = c.getContext("2d");
+    x.fillStyle = "#000"; x.fillRect(0, 0, c.width, c.height);
+    x.fillStyle = "#fff"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.font = `800 ${Math.round(G * 0.95)}px "JetBrains Mono", Consolas, monospace`;
+    list.forEach((ch, i) => x.fillText(ch, i * G + G / 2, G / 2 + G * 0.04));
+    gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, atlasTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c);
+    glyphCount = list.length;
+  }
+
+  // ---------- demo source (until a video is loaded) ----------
+  const demo = document.createElement("canvas"); demo.width = 1280; demo.height = 720;
+  const dx = demo.getContext("2d");
+  function drawDemo(t) {
+    dx.fillStyle = "#0a0c12"; dx.fillRect(0, 0, 1280, 720);
+    const blobs = [["#ff4d6d", .7, .30], ["#3ab0ff", 1.1, .45], ["#ffd23f", .9, .6], ["#5af78e", 1.3, .2]];
+    blobs.forEach(([col, sp, ph], i) => {
+      const cx = 640 + Math.cos(t * sp * .4 + ph * 9) * 420, cy = 360 + Math.sin(t * sp * .5 + i) * 220;
+      const g = dx.createRadialGradient(cx, cy, 0, cx, cy, 330);
+      g.addColorStop(0, col); g.addColorStop(1, "transparent");
+      dx.fillStyle = g; dx.fillRect(0, 0, 1280, 720);
+    });
+    dx.fillStyle = "#fff"; dx.font = "800 120px 'JetBrains Mono', monospace"; dx.textAlign = "center"; dx.textBaseline = "middle";
+    dx.fillText("DROP A VIDEO", 640, 360);
+  }
+
+  // ---------- state ----------
+  let hasVideo = false, recording = false, frozenSeed = 0, lastShuffleStep = -1, seed = 0;
+  const vals = {};
+  function readControls() {
+    vals.cell = +$("cell").value; vals.boost = +$("boost").value;
+    vals.shuffle = +$("shuffle").value; vals.bg = +$("bg").value / 100;
+    $("cellOut").textContent = vals.cell + " px";
+    $("boostOut").textContent = vals.boost.toFixed(2).replace(/0$/, "") + "×";
+    $("shuffleOut").textContent = vals.shuffle ? vals.shuffle + " / s" : "frozen";
+    $("bgOut").textContent = Math.round(vals.bg * 100) + "%";
+    vals.mode = +$("mode").value; vals.edge = +$("edge").value / 100;
+    vals.thresh = 1 - +$("sens").value / 100; vals.limb = +$("limb").value / 100; $("limbOut").textContent = $("limb").value + "%"; vals.reach = +$("reach").value; vals.hold = +$("hold").value / 100;
+    $("edgeOut").textContent = $("edge").value + "%";
+    $("sensOut").textContent = $("sens").value + "%";
+    $("holdOut").textContent = $("hold").value + "%";
+    $("reachOut").textContent = (vals.reach > 0 ? "+" : "") + vals.reach;
+    if (vals.mode > 0) loadSeg();
+  }
+  ["cell", "boost", "shuffle", "bg", "edge", "reach", "sens", "hold", "limb"].forEach(id => $(id).addEventListener("input", readControls));
+  $("mode").addEventListener("change", readControls);
+  // Start fetching TensorFlow.js as soon as someone reaches for the menu, before they pick a person mode.
+  const prefetchTf = () => { loadTf().catch(() => {}); };
+  $("mode").addEventListener("pointerdown", prefetchTf, { once: true });
+  $("mode").addEventListener("focus", prefetchTf, { once: true });
+  $("quality").addEventListener("change", () => { resetSeg(); if (segReady) warmUp(); });
+  let charTimer; $("chars").addEventListener("input", () => { clearTimeout(charTimer); charTimer = setTimeout(buildAtlas, 150); });
+  readControls();
+
+  const MAX_SIDE = IS_PHONE ? 1920 : 3840;
+  function setSize(w, h) {
+    const scale = Math.min(1, MAX_SIDE / Math.max(w, h));
+    out.width = Math.round(w * scale / 2) * 2; out.height = Math.round(h * scale / 2) * 2;
+    $("monitor").style.aspectRatio = `${out.width} / ${out.height}`;
+    gl.viewport(0, 0, out.width, out.height);
+  }
+
+  const snap = document.createElement("canvas"), snapCtx = snap.getContext("2d");
+  function snapshot(src) {
+    const w = out.width, h = out.height;
+    if (snap.width !== w || snap.height !== h) { snap.width = w; snap.height = h; }
+    snapCtx.drawImage(src, 0, 0, w, h);
+    return snap;
+  }
+  const masking = () => vals.mode > 0 && segReady && !segFailed;
+
+  function drawFrame(source, t, useMask) {
+    gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, srcTex);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, source);
+    if (vals.shuffle > 0) {
+      const step = Math.floor(t * vals.shuffle);
+      if (step !== lastShuffleStep) { lastShuffleStep = step; seed = step % 100000; }
+    }
+    gl.uniform2f(u.res, out.width, out.height);
+    gl.uniform1f(u.cell, vals.cell * out.width / (hasVideo ? vid.videoWidth : demo.width));
+    gl.uniform1f(u.boost, vals.boost); gl.uniform1f(u.bg, vals.bg);
+    gl.uniform1f(u.seed, seed); gl.uniform1f(u.count, glyphCount);
+    gl.uniform1f(u.mode, useMask ? vals.mode : 0);
+    gl.uniform1f(u.edge, vals.edge * 0.5); gl.uniform1f(u.reach, vals.thresh);
+    gl.uniform1f(u.debug, $("showMask").checked && !exporting ? 1 : 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
+
+  let exporting = false, dirty = true, videoLoading = false, buffering = false, awaitingMask = true, lastMode = 0;
+  let maskWaitStart = 0, segBusySince = 0, busyDismissed = null, pendingMsg = null, pendingSince = 0, rawMsg = null, rawSince = 0;
+  vid.addEventListener("waiting", () => { buffering = true; });
+  ["playing", "canplay", "seeked", "pause"].forEach(ev => vid.addEventListener(ev, () => { buffering = false; }));
+  // Spinner over the monitor whenever something is loading, so a still frame never looks broken.
+  let busyShown = null;
+  function updateBusy() {
+    const now = performance.now();
+    if (vals.mode !== lastMode) { if (vals.mode > 0) { awaitingMask = true; maskWaitStart = now; } lastMode = vals.mode; }
+    // A detection pass that never returns shouldn't freeze person mode: let the next frame try again.
+    if (segBusy && segBusySince && now - segBusySince > 10000) { segBusy = false; segBusySince = 0; }
+    const vidPending = hasVideo && !vid.error && vid.readyState < 2;
+    // Only show the spinner for things with a clear end: the detector loading, and the first person search.
+    let msg = null;
+    if (exporting) msg = null;
+    else if (vals.mode > 0 && !segReady && !segFailed) msg = $("maskHint").textContent.replace(/\.$/, "") || "Loading the person detector…";
+    else if (vals.mode > 0 && segReady && awaitingMask && now - maskWaitStart < 15000) msg = "Finding the person…";
+    // Hard stop: never leave the same message up for more than 20 s (download % keeps changing, so it isn't cut off).
+    if (msg !== rawMsg) { rawMsg = msg; rawSince = now; }
+    if (msg && now - rawSince > 20000) msg = null;
+    // Brief hiccups (a loop point, a busy frame) shouldn't flash the spinner: wait until it's lasted a moment.
+    const instant = msg && /detector|model|Preparing/.test(msg);
+    if (msg !== pendingMsg) { pendingMsg = msg; pendingSince = now; }
+    if (msg && !instant && now - pendingSince < 600) msg = busyShown;   // not settled yet: keep what's on screen
+    if (busyDismissed) {
+      if (msg === busyDismissed) msg = null;           // tapped away: stay hidden for this message
+      else busyDismissed = null;                       // something changed: allow it again
+    }
+    if (msg === busyShown) return;
+    busyShown = msg;
+    $("busy").hidden = !msg;
+    if (msg) $("busyText").textContent = "Loading…";
+  }
+  $("busy").addEventListener("click", () => { busyDismissed = busyShown; $("busy").hidden = true; busyShown = null; });
+  document.addEventListener("input", () => { dirty = true; });
+  document.addEventListener("change", () => { dirty = true; });
+  vid.addEventListener("seeked", () => { dirty = true; });
+  vid.addEventListener("loadeddata", () => { dirty = true; });
+  function render(now) {
+    requestAnimationFrame(render);
+    try { renderFrame(now); } catch (e) { console.warn("render:", e && e.message); }
+    try { updateBusy(); } catch (e) { console.warn("busy:", e && e.message); }
+  }
+  function renderFrame(now) {
+    if (!exporting) {
+      const t = now / 1000;
+      let source = null;
+      if (hasVideo && vid.readyState >= 2) source = vid;
+      else if (!hasVideo) { drawDemo(t); source = demo; }
+      if (source) {
+        if (masking()) {
+          // Frame-locked: grab this frame, find the person in it, then show that same frame with its own mask.
+          if (!segBusy) {
+            segBusy = true; segBusySince = performance.now();
+            const s = snapshot(source);
+            segment(s).then(() => { if (!exporting) { drawFrame(s, performance.now() / 1000, true); awaitingMask = false; } })
+              .finally(() => { segBusy = false; segBusySince = 0; });
+          }
+        } else {
+          const idle = source === vid && vid.paused && vals.shuffle === 0 && !dirty;
+          if (!idle) { drawFrame(source, t, false); dirty = false; }
+        }
+      }
+      if (hasVideo && !seeking) updateTransport();
+    }
+  }
+
+  // ---------- video loading ----------
+  let audioCtx, monitorGain, recDest;
+  function setupAudio() {
+    if (audioCtx) return;
+    try {
+      audioCtx = new AudioContext();
+      const srcNode = audioCtx.createMediaElementSource(vid);
+      monitorGain = audioCtx.createGain();
+      recDest = audioCtx.createMediaStreamDestination();
+      srcNode.connect(monitorGain).connect(audioCtx.destination);
+      srcNode.connect(recDest);
+    } catch (e) { audioCtx = null; }
+  }
+
+  function loadFile(f) {
+    if (!f || !f.type.startsWith("video/")) { status("That file isn't a video. Pick an MP4, MOV or WebM clip.", true); return; }
+    if (recording) return;
+    setupAudio();
+    if (vid.src) URL.revokeObjectURL(vid.src);
+    vid.src = URL.createObjectURL(f);
+    videoLoading = true; awaitingMask = true; maskWaitStart = performance.now();
+    $("fileName").textContent = f.name;
+    vid.onloadedmetadata = () => {
+      hasVideo = true; videoLoading = false; resetSeg();
+      if (segReady) warmUp();
+      setSize(vid.videoWidth, vid.videoHeight);
+      $("tag").textContent = `${vid.videoWidth}×${vid.videoHeight}`;
+      ["play", "seek", "mute", "export"].forEach(id => $(id).disabled = false);
+      if (audioCtx && audioCtx.state === "suspended") audioCtx.resume();
+      vid.play().catch(() => {});
+      status("Loaded. Tune the look, then export.");
+    };
+    vid.onerror = () => { videoLoading = false; status("This browser can't decode that video. Try an H.264 MP4.", true); };
+  }
+  $("file").addEventListener("change", e => loadFile(e.target.files[0]));
+  const mon = $("monitor");
+  mon.addEventListener("dragover", e => { e.preventDefault(); mon.classList.add("drag"); });
+  mon.addEventListener("dragleave", () => mon.classList.remove("drag"));
+  mon.addEventListener("drop", e => { e.preventDefault(); mon.classList.remove("drag"); loadFile(e.dataTransfer.files[0]); });
+
+  // ---------- transport ----------
+  let seeking = false;
+  const fmt = s => { s = Math.max(0, s || 0); return Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0"); };
+  function updateTransport() {
+    if (vid.duration) $("seek").value = Math.round(vid.currentTime / vid.duration * 1000);
+    $("time").textContent = `${fmt(vid.currentTime)} / ${fmt(vid.duration)}`;
+    $("play").textContent = vid.paused ? "▶" : "❚❚";
+    if (recording && vid.duration) $("prog").style.width = (vid.currentTime / vid.duration * 100) + "%";
+  }
+  $("play").addEventListener("click", () => { if (audioCtx) audioCtx.resume(); vid.paused ? vid.play() : vid.pause(); });
+  $("seek").addEventListener("input", () => { seeking = true; resetSeg(); if (vid.duration) vid.currentTime = $("seek").value / 1000 * vid.duration; });
+  $("seek").addEventListener("change", () => { seeking = false; });
+  $("mute").addEventListener("click", () => {
+    const muted = monitorGain ? monitorGain.gain.value === 0 : vid.muted;
+    if (monitorGain) monitorGain.gain.value = muted ? 1 : 0; else vid.muted = !muted;
+    $("mute").textContent = muted ? "🔊" : "🔇";
+  });
+
+  // ---------- saving ----------
+  let downloads = null;
+  if (window.claude && claude.use) claude.use("downloads").then(d => { downloads = d; });
+
+  function status(msg, err) { $("status").textContent = msg; $("status").className = "hint" + (err ? " err" : ""); }
+
+  async function offer(blob, filename) {
+    if (!downloads) {
+      if (window.claude) { status("Saving files isn't available in this view. Open the page in claude.ai to save.", true); return; }
+      // Standalone site: a normal browser download.
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob); a.download = filename;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+      status("Downloaded " + filename + ".");
+      return;
+    }
+    try { await downloads.save({ filename, data: blob }); status("Saved " + filename + "."); }
+    catch (e) {
+      if (e && e.code === "declined") status("Save cancelled.");
+      else if (e && e.code === "rate_limited") status("A save prompt is already open. Finish that one first.", true);
+      else status("Couldn't save the file" + (e && e.message ? ": " + e.message : "."), true);
+    }
+  }
+
+  const baseName = () => ($("fileName").textContent.replace(/\.[^.]+$/, "") || "text-pixels").replace(/[^\w\- ]+/g, "").trim() || "text-pixels";
+
+  $("frame").addEventListener("click", () => {
+    out.toBlob(b => b && offer(b, baseName() + "_frame.png"), "image/png");
+  });
+
+  function pickType() {
+    const types = ["video/mp4;codecs=avc1.640033,mp4a.40.2", "video/mp4;codecs=avc1.42E01E,mp4a.40.2", "video/mp4;codecs=avc1", "video/webm;codecs=vp9,opus", "video/webm;codecs=vp8,opus", "video/webm", "video/mp4"];
+    return types.find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t));
+  }
+
+  // Frame-by-frame export (used in person modes): every frame gets its own mask, so nothing lags.
+  const MUXER_URL = "vendor/mp4-muxer.js";
+  let stopStepped = false;
+  function seekTo(t) {
+    return new Promise(res => {
+      const done = () => requestAnimationFrame(() => res());
+      vid.addEventListener("seeked", done, { once: true });
+      vid.currentTime = t;
+    });
+  }
+  async function pickEncoder(W, H, fps, bitrate) {
+    const tries = [["avc1.640034", "avc"], ["avc1.4d0034", "avc"], ["avc1.42003e", "avc"], ["vp09.00.40.08", "vp9"]];
+    for (const [codec, kind] of tries) {
+      const cfg = { codec, width: W, height: H, bitrate, framerate: fps };
+      if (kind === "avc") cfg.avc = { format: "avc" };
+      try { if ((await VideoEncoder.isConfigSupported(cfg)).supported) return { cfg, kind }; } catch (e) {}
+    }
+    return null;
+  }
+  async function exportStepped() {
+    const fps = +$("fps").value, W = out.width, H = out.height;
+    const bitrate = Math.min(80e6, Math.max(8e6, W * H * fps * 0.25));
+    const enc = await pickEncoder(W, H, fps, bitrate);
+    if (!enc) return false;
+    if (!window.Mp4Muxer) await loadScript(MUXER_URL);
+    const muxer = new Mp4Muxer.Muxer({ target: new Mp4Muxer.ArrayBufferTarget(), video: { codec: enc.kind, width: W, height: H, frameRate: fps }, fastStart: "in-memory", firstTimestampBehavior: "offset" });
+    let encErr = null;
+    const encoder = new VideoEncoder({ output: (c, m) => muxer.addVideoChunk(c, m), error: e => { encErr = e; } });
+    encoder.configure(enc.cfg);
+
+    exporting = true; recording = true; stopStepped = false;
+    vid.pause(); resetSeg();
+    $("tag").textContent = "Exporting"; $("tag").classList.add("rec");
+    $("export").textContent = "Stop export"; $("file").disabled = true; $("seek").disabled = true; $("play").disabled = true;
+    status("Processing every frame so the mask stays locked to the person. The video comes out silent; line it up with the original audio in Premiere.");
+    const N = Math.max(1, Math.floor(vid.duration * fps));
+    let i = 0;
+    const emit = async t => {
+      const s = snapshot(vid);
+      const useMask = masking();
+      if (useMask) await segment(s);
+      drawFrame(s, t, useMask);
+      const frame = new VideoFrame(out, { timestamp: Math.round(t * 1e6), duration: Math.round(1e6 / fps) });
+      encoder.encode(frame, { keyFrame: i % (fps * 2) === 0 });
+      frame.close();
+      i++;
+      while (encoder.encodeQueueSize > 4) await new Promise(r => setTimeout(r, 5));
+      $("prog").style.width = Math.min(100, t / vid.duration * 100) + "%";
+      $("time").textContent = `frame ${i} / ~${N}`;
+    };
+    const savedGain = monitorGain ? monitorGain.gain.value : null;
+    if (monitorGain) monitorGain.gain.value = 0;
+    try {
+      if ("requestVideoFrameCallback" in HTMLVideoElement.prototype) {
+        // Let the decoder run forward and catch each new frame, pausing while it's processed.
+        // Much faster than seeking, which re-decodes from the last keyframe every time.
+        await seekTo(0);
+        await emit(0);                                    // the frame already on screen after seeking to 0
+        let next = 1 / fps, ended = false;
+        const savedRate = vid.playbackRate;
+        vid.playbackRate = 0.25;                          // slow playback so no frame slips past between pauses
+        const onEnd = () => { ended = true; };
+        vid.addEventListener("ended", onEnd);
+        try {
+          let lastT = 0;
+          while (!stopStepped && !encErr && !ended) {
+            if (vid.ended || vid.currentTime >= vid.duration - 0.001) break;   // play() at the end would restart from 0
+            const got = new Promise(res => vid.requestVideoFrameCallback((now, meta) => { vid.pause(); res(meta.mediaTime); }));
+            const fin = new Promise(res => vid.addEventListener("ended", () => res(null), { once: true }));
+            vid.play().catch(() => {});
+            const t = await Promise.race([got, fin]);
+            if (t === null || t < lastT) break;
+            lastT = t;
+            // Constant frame rate: fill every output slot up to this source frame with it.
+            while (next <= t + 0.5 / fps && next < vid.duration && !stopStepped) {
+              await emit(next);
+              next += 1 / fps;
+            }
+          }
+        } finally { vid.removeEventListener("ended", onEnd); vid.pause(); vid.playbackRate = savedRate; }
+      } else {
+        for (let k = 0; k < N && !stopStepped && !encErr; k++) {
+          const t = k / fps;
+          await seekTo(Math.min(t + 0.5 / fps, vid.duration - 0.001));
+          await emit(t);
+        }
+      }
+      await encoder.flush();
+      muxer.finalize();
+    } finally {
+      try { encoder.close(); } catch (e) {}
+      if (monitorGain && savedGain !== null) monitorGain.gain.value = savedGain;
+      exporting = false; recording = false; dirty = true;
+      $("tag").textContent = `${vid.videoWidth}×${vid.videoHeight}`; $("tag").classList.remove("rec");
+      $("export").textContent = "Export video"; $("file").disabled = false; $("seek").disabled = false; $("play").disabled = false;
+    }
+    if (encErr) { status("The encoder stopped: " + encErr.message, true); return true; }
+    if (i === 0) { status("Export stopped."); return true; }
+    const blob = new Blob([muxer.target.buffer], { type: "video/mp4" });
+    status("Export ready (" + (blob.size / 1048576).toFixed(1) + " MB, " + i + " frames" + (stopStepped ? ", stopped early" : "") + "). Confirm the save.");
+    await offer(blob, baseName() + "_text.mp4");
+    return true;
+  }
+
+  $("export").addEventListener("click", async () => {
+    if (exporting) { stopStepped = true; return; }
+    if (recording) { vid.dispatchEvent(new Event("ended")); return; }
+    if (masking() && window.VideoEncoder) {
+      try { if (await exportStepped()) return; }
+      catch (e) { status("Frame-by-frame export failed (" + e.message + "). Falling back to real-time recording.", true); }
+    }
+    const type = pickType();
+    if (!type) { status("This browser can't record video. Try Chrome or Edge.", true); return; }
+    if (audioCtx) await audioCtx.resume();
+    const stream = out.captureStream(+$("fps").value);
+    if (recDest) recDest.stream.getAudioTracks().forEach(t => stream.addTrack(t));
+    const pixels = out.width * out.height * +$("fps").value;
+    const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: Math.min(80e6, Math.max(8e6, pixels * 0.6)) });
+    const chunks = [];
+    rec.ondataavailable = e => e.data.size && chunks.push(e.data);
+
+    vid.pause(); vid.loop = false; vid.currentTime = 0;
+    await new Promise(r => vid.addEventListener("seeked", r, { once: true }));
+    resetSeg();
+    recording = true;
+    $("tag").textContent = "Recording"; $("tag").classList.add("rec");
+    $("export").textContent = "Stop export"; $("file").disabled = true; $("seek").disabled = true; $("play").disabled = true;
+    status("Recording in real time. Keep this tab in front until it finishes.");
+
+    const finished = new Promise(r => rec.onstop = r);
+    rec.start(1000);
+    await vid.play();
+    await new Promise(r => vid.addEventListener("ended", r, { once: true }));
+    if (rec.state !== "inactive") rec.stop();
+    await finished;
+    vid.pause();
+
+    recording = false; vid.loop = true;
+    $("tag").textContent = `${vid.videoWidth}×${vid.videoHeight}`; $("tag").classList.remove("rec");
+    $("export").textContent = "Export video"; $("file").disabled = false; $("seek").disabled = false; $("play").disabled = false;
+    $("prog").style.width = "100%";
+    const ext = type.startsWith("video/mp4") ? "mp4" : "webm";
+    const blob = new Blob(chunks, { type: type.split(";")[0] });
+    status("Export ready (" + (blob.size / 1048576).toFixed(1) + " MB). Confirm the save.");
+    await offer(blob, baseName() + "_text." + ext);
+  });
+
+  // ---------- boot ----------
+  (document.fonts ? document.fonts.load('800 60px "JetBrains Mono"').catch(() => {}) : Promise.resolve())
+    .then(() => { buildAtlas(); setSize(1280, 720); requestAnimationFrame(render); });
+  buildAtlas(); setSize(1280, 720);
+})();
+</script>
+</body>
+</html>
